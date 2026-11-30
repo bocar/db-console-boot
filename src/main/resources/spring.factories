@@ -1,0 +1,3 @@
+# Boot 2.7 起以 AutoConfiguration.imports 为准；此文件供 Boot 2.0-2.6 宿主读取同一入口。
+org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
+io.github.dbconsole.autoconfigure.DbConsoleAutoConfiguration
