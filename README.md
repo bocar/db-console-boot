@@ -75,6 +75,7 @@ db-console:
 | 关闭工作台 | 某环境不需要时设 `db-console.enabled=false`，不注册任何工作台 Bean。 |
 | 定时任务 | 事务空闲清理需要调度，`@EnableScheduling` 随依赖开启；宿主未开启时会一并开启。 |
 | JSON 定制 | 工作台接口经宿主的 MVC 消息转换器收发，宿主的 Jackson 定制与全局 `ResponseBodyAdvice` 同样作用于它。审计文件与 401 响应使用工作台自持的序列化器，不受影响。 |
+| 静态资源缓存 | 工作台自带缓存策略，不随宿主的 `spring.web.resources.cache` 变化：入口页面不缓存，升级依赖后浏览器直接加载新版本；`assets/` 下的资源缓存一年。 |
 
 工作台不占用宿主资源：不注册 `DataSource`，不复用宿主的 `DataSource` 与事务管理器（经 DriverManager 自行建连）；全部 Bean 名带 `dbConsole` 前缀；异常处理只接管工作台自己的控制器；会话 Cookie 路径限定在 `/dbconsole`。
 
@@ -97,7 +98,7 @@ java -jar target/db-console-boot-exec.jar
 
 ## 构建与测试
 
-使用 JDK 8 和 Maven 3.6.3 及以上版本。构建与测试需在 JDK 8 上进行：测试栈（Mockito 4 inline、Surefire 2.22）在更新的 JDK 上无法运行。
+使用 JDK 8 和 Maven 3.6.3 及以上版本，以 JDK 8 为准，CI 也在 JDK 8 上运行。JDK 17 上测试同样通过；更新的 JDK 上测试栈（Mockito 4 inline）无法运行，本机 JDK 27 实测如此。
 
 | 用途 | 命令 |
 | --- | --- |
@@ -121,6 +122,12 @@ MySQL 集成验收指向共享远程库，默认套件按标签排除：复跑�
 | 路径 | `/` 与 `/api/**` | `/dbconsole/` 与 `/dbconsole/api/**` |
 | 值类型 | `record`、`sealed` | 等价的不可变类 |
 | 数据库驱动 | 随包分发 | 随依赖传递到宿主（MySQL Connector/J 8.0.33、DmJdbcDriver18 8.1.3.140） |
+| 达梦上的执行超时 | 被归为普通数据库错误 | 识别为超时：写入超时呈现「执行结果未知」，查询超时返回 408 |
+| 清空历史、脚本汇总入史接口 | 返回 200 空响应体，前端误判为失败 | 返回 204 |
+| 会话历史 | 只在进入页面和切换数据源时加载，清空后界面不更新 | 执行成功后即时刷新，清空结果如实提示 |
+| 入口页面缓存 | 无缓存头，浏览器长期缓存，升级后沿用旧页面 | 不缓存；带哈希的静态资源缓存一年 |
+
+后四行是本项目先行修复的问题，取舍见 [ADR-0002](docs/adr/0002-fix-upstream-gaps-ahead-of-reference.md)。参考项目回移这些修复之前，从它同步代码时不要覆盖。
 
 Docker 镜像与离线交付包没有随本项目回移。
 

@@ -13,6 +13,8 @@ export interface ExecutionDeps {
   transaction: ReturnType<typeof useManualTransaction>
   /** DDL 执行成功后通知（触发对象树刷新，F-03/F-16）。 */
   onSchemaChanged?: () => void
+  /** 语句执行成功后通知（触发会话历史刷新，F-12：服务端此时已记入一条历史）。 */
+  onHistoryChanged?: () => void
 }
 
 const sql = ref('')
@@ -91,6 +93,7 @@ export function useExecution(deps: ExecutionDeps) {
         deps.results.showUpdate(outcome)
         toast.notify('执行成功，变更已生效。')
       }
+      deps.onHistoryChanged?.()
     } catch (error) {
       toast.notify(apiErrorMessage(error, '执行失败。'))
     } finally {

@@ -51,6 +51,10 @@ const execution = useExecution({
     const source = selectedSource.value
     if (source) void objectTree.loadTables(source.id)
   },
+  onHistoryChanged: () => {
+    const source = selectedSource.value
+    if (source) void loadHistory(source.id)
+  },
 })
 const { sql, isRunning, canceling, pendingSql, pendingConfirmation, execute, confirmExecution, cancelExecution, cancelQuery } = execution
 // 结果表格编辑（F-17）：批次确认弹窗（翻页/执行守卫已内化进 useResults/useExecution）
@@ -186,7 +190,8 @@ const loadHistoryEntry = (value: string) => {
 const clearHistory = () => {
   const source = selectedSource.value
   if (!source) return
-  void clearHistoryFor(source.id).then(() => notify('当前数据源的会话历史已清空。'))
+  void clearHistoryFor(source.id).then((cleared) =>
+    notify(cleared ? '当前数据源的会话历史已清空。' : '清空历史失败，请稍后重试。'))
 }
 
 const newQuery = () => {

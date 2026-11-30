@@ -27,6 +27,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.util.concurrent.CountDownLatch;
@@ -316,6 +317,41 @@ class SqlCancelApiTest {
                 .content("{\"sourceId\":\"mysql-work-note\",\"sql\":\"SELECT SLEEP(60)\"}"))
         .andExpect(status().isRequestTimeout())
         .andExpect(jsonPath("$.code").value("QUERY_TIMEOUT"));
+  }
+
+  @Test
+  @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）：查询同样返回 408 QUERY_TIMEOUT（F-10）")
+  void dmDriverQueryTimeoutReturnsExplicitCode() throws Exception {
+    when(statement.execute(anyString()))
+        .thenThrow(new SQLException("请求执行超时", "22000", -608));
+
+    mockMvc
+        .perform(
+            post("/dbconsole/api/sql/execute")
+                .cookie(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sourceId\":\"mysql-work-note\",\"sql\":\"SELECT 1 FROM t a, t b\"}"))
+        .andExpect(status().isRequestTimeout())
+        .andExpect(jsonPath("$.code").value("QUERY_TIMEOUT"));
+  }
+
+  @Test
+  @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）：写入同样返回执行结果未知（F-10）")
+  void dmDriverWriteTimeoutReturnsUnknownOutcome() throws Exception {
+    when(statement.execute(anyString()))
+        .thenThrow(new SQLException("请求执行超时", "22000", -608));
+
+    mockMvc
+        .perform(
+            post("/dbconsole/api/sql/execute")
+                .cookie(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                // 带 WHERE：不带 WHERE 的更新会先被确认门拦下，走不到驱动超时
+                .content(
+                    "{\"sourceId\":\"mysql-work-note\","
+                        + "\"sql\":\"UPDATE t SET a = 1 WHERE id = 1\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.kind").value("UNKNOWN_OUTCOME"));
   }
 
   @Test

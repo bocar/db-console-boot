@@ -130,6 +130,17 @@ class ResultEditExecutorTest {
     }
 
     @Test
+    @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）同样归为执行结果未知")
+    void dmDriverTimeoutIsUnknownOutcome() throws SQLException {
+      when(prepared.executeUpdate()).thenThrow(new SQLException("请求执行超时", "22000", -608));
+
+      ResultEditResponses response = executor.execute(source, Java8.list(delete(5)), running, 30);
+
+      assertThat(response).isInstanceOf(ResultEditResponses.Unknown.class);
+      assertThat(response.auditStatus()).isEqualTo("UNKNOWN");
+    }
+
+    @Test
     @DisplayName("语句间检测到取消意图：停止后续语句并整体回滚为结果未知")
     void cancelBetweenStatementsStopsBatch() throws SQLException {
       when(prepared.executeUpdate()).thenReturn(1);

@@ -14,7 +14,9 @@ import io.github.dbconsole.autoconfigure.DbConsoleAutoConfiguration;
 import io.github.dbconsole.jdbc.UnknownDataSourceException;
 import io.github.dbconsole.transaction.TransactionManager;
 import io.github.dbconsole.web.AuthTestSupport;
+import java.io.IOException;
 import java.time.Clock;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +28,10 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
@@ -46,6 +51,7 @@ import org.springframework.web.util.NestedServletException;
 @AutoConfigureMockMvc
 class EmbeddedConsoleTest {
 
+  private static final String ENTRY_PAGE_RESOURCE = "classpath:static/dbconsole/index.html";
 
   /** 模拟宿主：除自动装配外不做任何装配，并带有宿主自己的 {@code clock} 与 {@code transactionManager}。 */
   @Configuration
@@ -138,6 +144,49 @@ class EmbeddedConsoleTest {
         .perform(get("/dbconsole/"))
         .andExpect(status().isOk())
         .andExpect(forwardedUrl("/dbconsole/index.html"));
+  }
+
+  @Test
+  @DisplayName("入口页面不允许浏览器存储：构件内文件的修改时间固定为 1980 年，回源校验也会得到 304")
+  void entryPageIsNeverStored() throws Exception {
+    assumeConsoleBundleIsBuilt();
+
+    MvcResult entry =
+        mockMvc.perform(get("/dbconsole/index.html")).andExpect(status().isOk()).andReturn();
+
+    assertThat(entry.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
+  }
+
+  @Test
+  @DisplayName("文件名带内容哈希的静态资源可以长期缓存")
+  void hashedAssetsAreCachedForLongTerm() throws Exception {
+    assumeConsoleBundleIsBuilt();
+    Resource bundle = consoleBundleScript();
+
+    // 不用 andExpect(header()...): 失败时它会把几 MB 的脚本内容整个打进报告
+    MvcResult asset =
+        mockMvc
+            .perform(get("/dbconsole/assets/" + bundle.getFilename()))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    assertThat(asset.getResponse().getHeader("Cache-Control"))
+        .isEqualTo("max-age=31536000, public");
+  }
+
+  /** 前端产物由 Maven 的 generate-resources 阶段生成；IDE 内未构建前端时跳过依赖它的用例。 */
+  private static void assumeConsoleBundleIsBuilt() {
+    Resource entryPage =
+        new PathMatchingResourcePatternResolver().getResource(ENTRY_PAGE_RESOURCE);
+    Assumptions.assumeTrue(entryPage.exists(), "未找到前端构建产物，跳过静态资源相关断言");
+  }
+
+  private static Resource consoleBundleScript() throws IOException {
+    Resource[] scripts =
+        new PathMatchingResourcePatternResolver()
+            .getResources("classpath:static/dbconsole/assets/index-*.js");
+    assertThat(scripts).as("Vite 产出的带哈希主脚本").isNotEmpty();
+    return scripts[0];
   }
 
   @Test

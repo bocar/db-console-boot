@@ -14,7 +14,6 @@ import io.github.dbconsole.util.Java8;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -337,7 +336,9 @@ class StatementExecution {
       return new SqlResponses.UnknownOutcome("执行已被取消，写入结果未知，请核实数据库状态");
     }
     if (paged) {
-      if (exception instanceof SQLTimeoutException) {
+      // 只认驱动的超时异常（各驱动形态不同，达梦不是 SQLTimeoutException）；数据库侧的锁等待超时
+      // 仍按执行失败回显原因，不用通用的超时文案盖掉
+      if (ConnectionFailureKind.isExecutionTimeout(exception)) {
         log.warn("查询执行超时 sourceId={} sqlState={} elapsedMs={}",
             source.id(), exception.getSQLState(), elapsedMs);
         throw new QueryTimeoutException();

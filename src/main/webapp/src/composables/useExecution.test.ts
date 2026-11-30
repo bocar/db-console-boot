@@ -6,7 +6,7 @@ import { fakeApiClient } from '../api/test-support'
 import { useDataSources } from './useDataSources'
 import { useResults } from './useResults'
 import { useManualTransaction } from './useManualTransaction'
-import { useExecution } from './useExecution'
+import { useExecution, type ExecutionDeps } from './useExecution'
 import { useToast } from './useToast'
 import type {
   CancelOutcome,
@@ -36,7 +36,7 @@ function fakeClient(
   })
 }
 
-function mountExecution(client: ApiClient) {
+function mountExecution(client: ApiClient, extra: Partial<ExecutionDeps> = {}) {
   let handle: ReturnType<typeof useExecution> | undefined
   const host = defineComponent({
     setup() {
@@ -44,7 +44,7 @@ function mountExecution(client: ApiClient) {
       const results = useResults()
       const transaction = useManualTransaction()
       void dataSources.load()
-      handle = useExecution({ dataSources, results, transaction })
+      handle = useExecution({ dataSources, results, transaction, ...extra })
       mountedResults = results
       return () => null
     },
@@ -56,8 +56,8 @@ function mountExecution(client: ApiClient) {
 
 let mountedResults: ReturnType<typeof useResults> | undefined
 
-async function mountExecutionReady(client: ApiClient) {
-  const handle = mountExecution(client)
+async function mountExecutionReady(client: ApiClient, extra: Partial<ExecutionDeps> = {}) {
+  const handle = mountExecution(client, extra)
   await flushPromises()
   return handle
 }
@@ -208,5 +208,75 @@ describe('useExecution 查询取消', () => {
     await running
     await flushPromises()
     expect(handle.isRunning.value).toBe(false)
+  })
+})
+
+describe('useExecution 历史刷新', () => {
+  beforeEach(() => {
+    // composable 单例状态跨用例共享：先清空结果与提示，保证断言只看本用例
+    mountedResults?.reset()
+    useToast().reset()
+  })
+
+  const query: ExecutionOutcome = {
+    kind: 'QUERY',
+    columns: [{ name: 'id', type: 'INT' }],
+    rows: [[1]],
+    elapsedMs: 3,
+    truncated: false,
+  }
+
+  /** 以给定结果执行一条语句，返回历史刷新通知的调用记录。 */
+  async function runWith(outcome: ExecuteResult | Error, sql = 'SELECT id FROM t') {
+    const onHistoryChanged = vi.fn()
+    const handle = await mountExecutionReady(
+      fakeClient(async () => {
+        if (outcome instanceof Error) throw outcome
+        return outcome
+      }),
+      { onHistoryChanged },
+    )
+
+    await handle.execute(sql)
+    await flushPromises()
+
+    return onHistoryChanged
+  }
+
+  it('查询成功后通知刷新会话历史', async () => {
+    expect(await runWith(query)).toHaveBeenCalledTimes(1)
+  })
+
+  it('写入成功后通知刷新会话历史', async () => {
+    const committed = await runWith(
+      { kind: 'UPDATE', affectedRows: 1, elapsedMs: 3, uncommitted: false, implicitCommitDdl: false },
+      'UPDATE t SET a = 1 WHERE id = 1',
+    )
+    const uncommitted = await runWith(
+      { kind: 'UPDATE', affectedRows: 1, elapsedMs: 3, uncommitted: true, implicitCommitDdl: false },
+      'UPDATE t SET a = 2 WHERE id = 1',
+    )
+
+    expect(committed).toHaveBeenCalledTimes(1)
+    expect(uncommitted).toHaveBeenCalledTimes(1)
+  })
+
+  it('语句尚未真正执行（等待确认）时不刷新历史', async () => {
+    const confirmation: ConfirmationRequired = {
+      kind: 'CONFIRMATION_REQUIRED',
+      reason: 'MISSING_WHERE',
+      implicitCommitDdl: false,
+      confirmationToken: 'token-1',
+    }
+
+    expect(await runWith(confirmation, 'UPDATE t SET a = 1')).not.toHaveBeenCalled()
+  })
+
+  it('执行结果未知、已取消或执行失败时不刷新历史', async () => {
+    const unknown: UnknownOutcome = { kind: 'UNKNOWN_OUTCOME', message: '结果未知' }
+
+    expect(await runWith(unknown, 'UPDATE t SET a = 1 WHERE id = 1')).not.toHaveBeenCalled()
+    expect(await runWith({ kind: 'CANCELLED', elapsedMs: 3 })).not.toHaveBeenCalled()
+    expect(await runWith(new Error('网络请求失败'))).not.toHaveBeenCalled()
   })
 })

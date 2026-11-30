@@ -200,6 +200,40 @@ class StatementExecutionTest {
   }
 
   @Test
+  @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）：查询同样明确抛出超时反馈")
+  void dmDriverTimeoutOnQueryThrowsQueryTimeout() throws Exception {
+    when(jdbcStatement.execute(anyString()))
+        .thenThrow(new SQLException("请求执行超时", "22000", -608));
+
+    assertThatThrownBy(
+            () -> execution.execute(request("SELECT id FROM t", new StatementExecution.PageRequest(1, 2), true)))
+        .isInstanceOf(QueryTimeoutException.class);
+  }
+
+  @Test
+  @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）：写入同样终态为执行结果未知")
+  void dmDriverTimeoutOnWriteReturnsUnknownOutcome() throws Exception {
+    String sql = "UPDATE dbconsole_test_t SET name = 'new' WHERE id = 1";
+    when(jdbcStatement.execute(sql)).thenThrow(new SQLException("请求执行超时", "22000", -608));
+
+    SqlResponses response = execution.execute(request(sql, null, true));
+
+    assertThat(response).isInstanceOf(SqlResponses.UnknownOutcome.class);
+  }
+
+  @Test
+  @DisplayName("分页查询遇数据库侧的锁等待超时（消息含 timeout，但不是驱动的超时异常）：仍按执行失败回显原因")
+  void lockWaitTimeoutOnQueryThrowsDatabaseExecutionException() throws Exception {
+    when(jdbcStatement.execute(anyString()))
+        .thenThrow(new SQLException("Lock wait timeout exceeded; try restarting transaction", "HY000"));
+
+    assertThatThrownBy(
+            () -> execution.execute(request("SELECT id FROM t", new StatementExecution.PageRequest(1, 2), true)))
+        .isInstanceOf(DatabaseExecutionException.class)
+        .hasMessageContaining("Lock wait timeout exceeded");
+  }
+
+  @Test
   @DisplayName("写入遇连接类失败：终态为执行结果未知")
   void unavailableOnWriteReturnsUnknownOutcome() throws Exception {
     String sql = "UPDATE dbconsole_test_t SET name = 'new' WHERE id = 1";

@@ -2,7 +2,7 @@
 
 本项目是参考项目 `db-console`（Java 17 + Spring Boot 3.4）的 Java 8 + Spring Boot 2.7.18 回移分支。两边的包名、类名、构造器签名与 `x()` 访问器名保持一致，修复可以逐文件对照回移；参考项目用到的 Java 9+ 语法与 API 需要按下面的约定转换。
 
-回移时不改业务逻辑、不重构；参考项目的既有行为问题不在这里顺手修。
+回移时不改业务逻辑、不重构。参考项目的既有行为问题默认不在这里顺手修；[ADR-0002](adr/0002-fix-upstream-gaps-ahead-of-reference.md) 列出的是经确认的先行修复，同步参考项目的代码时不要覆盖它们。
 
 ## 源码
 
@@ -16,4 +16,6 @@
 
 - 控制器映射写成 `DbConsolePaths.API_ROOT + "/xxx"`，测试路径以 `/dbconsole/api/` 开头。
 - `@Bean` 方法显式命名为 `dbConsoleXxx`，不占用宿主可能已有的 Bean 短名。
+- 不返回响应体的接口必须设 204（`response.setStatus(SC_NO_CONTENT)`）：前端对无返回值调用只接受 204，200 空响应体会被当作失败。
+- 驱动异常的超时判定：`ConnectionFailureKind.isExecutionTimeout` 只认驱动的超时异常形态（含达梦），查询路径用它；数据库侧的锁等待超时按执行失败回显原因。不要另写 `instanceof SQLTimeoutException`。
 - 工作台不从容器取 `Clock`、`ObjectMapper`、`DataSource`，由配置类自行创建。

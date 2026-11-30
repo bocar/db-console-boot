@@ -143,7 +143,7 @@ class ScriptApiTest {
   }
 
   @Test
-  @DisplayName("汇总历史按 scriptId 落库：文件名与全文取自预校验暂存，条目带 SCRIPT 类别")
+  @DisplayName("汇总历史按 scriptId 落库：文件名与全文取自预校验暂存，条目带 SCRIPT 类别；接口以 204 无内容响应")
   void scriptRunHistoryIsRecordedAsSummaryEntry() throws Exception {
     MvcResult analyzed = analyze("mysql-work-note", "migration.sql", "UPDATE t SET a = 1;\n").andReturn();
     String scriptId = JsonPath.read(analyzed.getResponse().getContentAsString(), "$.scriptId");
@@ -153,7 +153,7 @@ class ScriptApiTest {
             .content(String.format(
                 "{\"sourceId\":\"mysql-work-note\",\"scriptId\":\"%s\",\"durationMs\":120}",
                 scriptId)))
-        .andExpect(status().isOk());
+        .andExpect(status().isNoContent());
 
     MvcResult history = mockMvc
         .perform(get("/dbconsole/api/history/mysql-work-note").cookie(session))
@@ -187,7 +187,7 @@ class ScriptApiTest {
             .content(String.format(
                 "{\"sourceId\":\"mysql-work-note\",\"scriptId\":\"%s\",\"durationMs\":5}",
                 scriptId)))
-        .andExpect(status().isOk());
+        .andExpect(status().isNoContent());
 
     mockMvc.perform(post("/dbconsole/api/sql/script/history").cookie(session)
             .contentType(MediaType.APPLICATION_JSON)

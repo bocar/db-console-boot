@@ -6,6 +6,7 @@ import io.github.dbconsole.sql.SqlRequest;
 import io.github.dbconsole.sql.SqlResponses;
 import io.github.dbconsole.web.DbConsolePaths;
 import io.github.dbconsole.web.SessionAuthInterceptor;
+import javax.servlet.http.HttpServletResponse;
 import javax.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -51,11 +52,16 @@ public class ScriptController {
             request.confirmationToken()));
   }
 
-  /** 汇总历史：完整执行结束的运行记录一条汇总（文件名 + 完整脚本 + 状态）。 */
+  /**
+   * 汇总历史：完整执行结束的运行记录一条汇总（文件名 + 完整脚本 + 状态）。
+   * 以 204 无内容响应：前端对无返回值调用只接受 204，空响应体的 200 会被当成写入失败。
+   */
   @PostMapping("/history")
   public void recordRun(
       @RequestAttribute(SessionAuthInterceptor.SESSION_TOKEN_ATTRIBUTE) String sessionToken,
-      @Valid @RequestBody ScriptHistoryRequest request) {
+      @Valid @RequestBody ScriptHistoryRequest request,
+      HttpServletResponse response) {
     scriptService.recordRun(sessionToken, request);
+    response.setStatus(HttpServletResponse.SC_NO_CONTENT);
   }
 }

@@ -29,12 +29,14 @@ export function useSqlHistory() {
     return entries.value.filter((entry) => entry.sourceId === sourceId)
   }
 
-  async function clear(sourceId: string): Promise<void> {
+  /** 清空指定数据源的历史；返回是否成功，失败时保持现有条目不变。 */
+  async function clear(sourceId: string): Promise<boolean> {
     try {
       await api.history.clear(sourceId)
       entries.value = entries.value.filter((entry) => entry.sourceId !== sourceId)
+      return true
     } catch {
-      // 清空失败保持现状
+      return false
     }
   }
 

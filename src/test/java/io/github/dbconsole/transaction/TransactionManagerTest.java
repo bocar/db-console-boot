@@ -161,6 +161,21 @@ class TransactionManagerTest {
   }
 
   @Test
+  @DisplayName("提交遇达梦驱动的执行超时（非 SQLTimeoutException）同样审计记录 UNKNOWN")
+  void commitTimeoutOfDmDriverAuditsUnknownOutcome() throws Exception {
+    String token = loginSession();
+    manager.begin(token, source("mysql-work-note"));
+    doThrow(new SQLException("请求执行超时", "22000", -608)).when(connection).commit();
+
+    assertThatThrownBy(() -> manager.commit(token, "mysql-work-note"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("提交失败");
+
+    verify(audit)
+        .recordCommit(eq("admin"), eq("mysql-work-note"), anyLong(), eq("UNKNOWN"));
+  }
+
+  @Test
   @DisplayName("回滚审计记录真实操作者、数据源与成功状态")
   void rollbackAuditsAuthenticatedOperator() throws Exception {
     String token = loginSession();
