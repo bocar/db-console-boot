@@ -14,7 +14,7 @@
 
 ## 同步修复
 
-参考项目的提交按文件对照搬过来：路径从 `/api/` 变为 `/dbconsole/api/`，`jakarta.*` 变为 `javax.*`，用到的 Java 9+ 语法与 API 按下面的约定转换。套用之后逐行核对新增代码都已落地。个别文件两边结构不同，同步时手工处理而不要整体覆盖，目前是 `WebConfig`（本项目的资源映射限定在 `/dbconsole` 下）。测试代码两边也有结构差异：本仓库的驱动超时用例是参数化的（异常形态来自 `DriverExceptions`），实库验收的连接信息集中在 `Dm8TestSupport`，204 约定由 `NoContentContractTest` 统一检查。
+参考项目的提交按文件对照搬过来：路径从 `/api/` 变为 `/dbconsole/api/`，`jakarta.*` 变为 `javax.*`，用到的 Java 9+ 语法与 API 按下面的约定转换。套用之后逐行核对新增代码都已落地。个别文件两边结构不同，同步时手工处理而不要整体覆盖，目前是 `WebConfig`（本项目的资源映射限定在 `/dbconsole` 下）。
 
 ## 源码
 
