@@ -8,7 +8,7 @@
 
 ## 宿主接入
 
-要求：Spring Boot 2.7.18 的 Servlet Web 应用，运行在 Java 8 及以上。更早的 Boot 2.x 未作验证。
+要求：Spring Boot 2.7.18 的 Servlet Web 应用，运行在 JDK 8 及以上。更早的 Boot 2.x 未作验证。
 
 ### 1. 引入依赖
 
@@ -98,7 +98,12 @@ java -jar target/db-console-boot-exec.jar
 
 ## 构建与测试
 
-使用 JDK 8 和 Maven 3.6.3 及以上版本，以 JDK 8 为准，CI 也在 JDK 8 上运行。JDK 17 上测试同样通过；更新的 JDK 上测试栈（Mockito 4 inline）无法运行，本机 JDK 27 实测如此。
+**Java 代码必须兼容 JDK 8 及以上。** 构件以 Java 8 字节码交付，CI 在 JDK 8、11、17、21、25 上各跑一遍完整测试。两处机制让问题不必等到 JDK 8 的宿主上才暴露：
+
+- 用 JDK 9 及以上构建时，编译器按 Java 8 的 API 签名编译，误用新 API 在编译期即失败。
+- `RuntimeClasspathJava8CompatibilityTest` 检查全部运行时依赖的字节码不高于 Java 8。
+
+使用 Maven 3.6.3 及以上版本；构建与测试在上述五个 JDK 上均可进行。
 
 | 用途 | 命令 |
 | --- | --- |
@@ -116,7 +121,7 @@ MySQL 集成验收指向共享远程库，默认套件按标签排除：复跑�
 
 | 方面 | db-console（参考项目） | db-console-boot |
 | --- | --- | --- |
-| 运行环境 | Java 17 + Spring Boot 3.4（jakarta） | Java 8 + Spring Boot 2.7.18（javax） |
+| 运行环境 | JDK 17 及以上 + Spring Boot 3.4（jakarta） | JDK 8 及以上 + Spring Boot 2.7.18（javax） |
 | 交付形态 | 可执行 JAR、Docker 镜像、离线交付包 | Maven 依赖（自动装配），另保留 `-exec` 构件 |
 | 接入方式 | 宿主显式装配 | 加依赖即自动装配 |
 | 路径 | `/` 与 `/api/**` | `/dbconsole/` 与 `/dbconsole/api/**` |
