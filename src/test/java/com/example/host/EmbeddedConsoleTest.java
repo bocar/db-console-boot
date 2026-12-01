@@ -30,6 +30,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -51,7 +52,9 @@ import org.springframework.web.util.NestedServletException;
 @AutoConfigureMockMvc
 class EmbeddedConsoleTest {
 
-  private static final String ENTRY_PAGE_RESOURCE = "classpath:static/dbconsole/index.html";
+  private static final String STATIC_ROOT = "classpath:static/dbconsole/";
+  private static final String ENTRY_PAGE_RESOURCE = STATIC_ROOT + "index.html";
+  private static final ResourcePatternResolver RESOLVER = new PathMatchingResourcePatternResolver();
 
   /** 模拟宿主：除自动装配外不做任何装配，并带有宿主自己的 {@code clock} 与 {@code transactionManager}。 */
   @Configuration
@@ -176,15 +179,12 @@ class EmbeddedConsoleTest {
 
   /** 前端产物由 Maven 的 generate-resources 阶段生成；IDE 内未构建前端时跳过依赖它的用例。 */
   private static void assumeConsoleBundleIsBuilt() {
-    Resource entryPage =
-        new PathMatchingResourcePatternResolver().getResource(ENTRY_PAGE_RESOURCE);
-    Assumptions.assumeTrue(entryPage.exists(), "未找到前端构建产物，跳过静态资源相关断言");
+    Assumptions.assumeTrue(
+        RESOLVER.getResource(ENTRY_PAGE_RESOURCE).exists(), "未找到前端构建产物，跳过静态资源相关断言");
   }
 
   private static Resource consoleBundleScript() throws IOException {
-    Resource[] scripts =
-        new PathMatchingResourcePatternResolver()
-            .getResources("classpath:static/dbconsole/assets/index-*.js");
+    Resource[] scripts = RESOLVER.getResources(STATIC_ROOT + "assets/index-*.js");
     assertThat(scripts).as("Vite 产出的带哈希主脚本").isNotEmpty();
     return scripts[0];
   }

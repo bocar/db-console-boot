@@ -88,6 +88,14 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
         <version>3.5.0</version>
+        <dependencies>
+          <!-- enforceBytecodeVersion 规则不随 enforcer 主构件分发 -->
+          <dependency>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>extra-enforcer-rules</artifactId>
+            <version>1.10.0</version>
+          </dependency>
+        </dependencies>
         <executions>
           <execution>
             <id>enforce-build-environment</id>
@@ -102,6 +110,11 @@
                 <requireMavenVersion>
                   <version>[3.6.3,)</version>
                 </requireMavenVersion>
+                <!-- 依赖（含传递依赖）的字节码不得高于 Java 8：否则只有在 JDK 8 的宿主上才加载失败。
+                     在 validate 阶段执行，跳过测试的构建同样受检。 -->
+                <enforceBytecodeVersion>
+                  <maxJdkVersion>1.8</maxJdkVersion>
+                </enforceBytecodeVersion>
               </rules>
             </configuration>
           </execution>
@@ -218,25 +231,6 @@
         <configuration>
           <excludedGroups>${surefire.excludedGroups}</excludedGroups>
         </configuration>
-      </plugin>
-      <!-- 把运行时类路径（compile 与 runtime 依赖）写成清单，供 RuntimeClasspathJava8CompatibilityTest
-           逐个 jar 检查字节码版本：依赖若高于 Java 8，只有在 JDK 8 的宿主上才会加载失败。 -->
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-dependency-plugin</artifactId>
-        <executions>
-          <execution>
-            <id>runtime-classpath-list</id>
-            <phase>generate-test-resources</phase>
-            <goals>
-              <goal>build-classpath</goal>
-            </goals>
-            <configuration>
-              <outputFile>${project.build.directory}/runtime-classpath.txt</outputFile>
-              <includeScope>runtime</includeScope>
-            </configuration>
-          </execution>
-        </executions>
       </plugin>
     </plugins>
   </build>

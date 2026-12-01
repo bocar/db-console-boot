@@ -10,7 +10,6 @@ import io.github.dbconsole.sql.RunningQuery;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.SQLTimeoutException;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
@@ -154,9 +153,7 @@ public class ResultEditExecutor {
       boolean committing,
       long elapsedMs) {
     boolean outcomeUnknown =
-        running.cancelRequested()
-            || exception instanceof SQLTimeoutException
-            || ConnectionFailureKind.classify(exception).isOutcomeUnknown();
+        running.cancelRequested() || ConnectionFailureKind.classify(exception).isOutcomeUnknown();
     if (outcomeUnknown) {
       log.warn("结果编辑保存结果未知 sourceId={} sqlState={} elapsedMs={}",
           source.id(), exception.getSQLState(), elapsedMs);

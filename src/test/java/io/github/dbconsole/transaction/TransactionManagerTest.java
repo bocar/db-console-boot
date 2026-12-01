@@ -18,7 +18,6 @@ import io.github.dbconsole.jdbc.ConnectionFactory;
 import io.github.dbconsole.jdbc.ResolvedDataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.SQLTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +25,8 @@ import java.time.ZoneOffset;
 import java.util.NoSuchElementException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class TransactionManagerTest {
 
@@ -145,27 +146,13 @@ class TransactionManagerTest {
     assertThat(manager.hasActive(token)).isFalse();
   }
 
-  @Test
-  @DisplayName("提交超时且结果无法确认时审计记录 UNKNOWN")
-  void commitTimeoutAuditsUnknownOutcome() throws Exception {
+  @ParameterizedTest
+  @MethodSource("io.github.dbconsole.jdbc.DriverExceptions#timeouts")
+  @DisplayName("提交超时（SQLTimeoutException 或达梦形态）且结果无法确认时审计记录 UNKNOWN")
+  void commitTimeoutAuditsUnknownOutcome(SQLException timeout) throws Exception {
     String token = loginSession();
     manager.begin(token, source("mysql-work-note"));
-    doThrow(new SQLTimeoutException("timeout")).when(connection).commit();
-
-    assertThatThrownBy(() -> manager.commit(token, "mysql-work-note"))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("提交失败");
-
-    verify(audit)
-        .recordCommit(eq("admin"), eq("mysql-work-note"), anyLong(), eq("UNKNOWN"));
-  }
-
-  @Test
-  @DisplayName("提交遇达梦驱动的执行超时（非 SQLTimeoutException）同样审计记录 UNKNOWN")
-  void commitTimeoutOfDmDriverAuditsUnknownOutcome() throws Exception {
-    String token = loginSession();
-    manager.begin(token, source("mysql-work-note"));
-    doThrow(new SQLException("请求执行超时", "22000", -608)).when(connection).commit();
+    doThrow(timeout).when(connection).commit();
 
     assertThatThrownBy(() -> manager.commit(token, "mysql-work-note"))
         .isInstanceOf(IllegalStateException.class)

@@ -190,8 +190,7 @@ const loadHistoryEntry = (value: string) => {
 const clearHistory = () => {
   const source = selectedSource.value
   if (!source) return
-  void clearHistoryFor(source.id).then((cleared) =>
-    notify(cleared ? '当前数据源的会话历史已清空。' : '清空历史失败，请稍后重试。'))
+  void clearHistoryFor(source.id)
 }
 
 const newQuery = () => {

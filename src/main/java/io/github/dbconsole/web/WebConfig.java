@@ -53,7 +53,7 @@ public class WebConfig implements WebMvcConfigurer {
         .setCacheControl(CacheControl.noStore());
     registry
         .addResourceHandler(DbConsolePaths.PAGES + HASHED_ASSETS + "**")
-        .addResourceLocations(STATIC_ROOT + "assets/")
+        .addResourceLocations(STATIC_ROOT + HASHED_ASSETS)
         .setCacheControl(
             CacheControl.maxAge(HASHED_ASSET_MAX_AGE_DAYS, TimeUnit.DAYS).cachePublic());
   }

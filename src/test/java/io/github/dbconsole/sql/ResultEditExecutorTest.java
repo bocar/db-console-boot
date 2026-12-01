@@ -11,6 +11,7 @@ import io.github.dbconsole.config.DbConsoleProperties.CompatibilityMode;
 import io.github.dbconsole.config.DbConsoleProperties.DatabaseType;
 import io.github.dbconsole.config.DbConsoleProperties.DataSourceEnvironment;
 import io.github.dbconsole.jdbc.ConnectionFactory;
+import io.github.dbconsole.jdbc.DriverExceptions;
 import io.github.dbconsole.jdbc.ResolvedDataSource;
 import io.github.dbconsole.dialect.ResultEditSql;
 import io.github.dbconsole.dialect.StatementKind;
@@ -132,7 +133,7 @@ class ResultEditExecutorTest {
     @Test
     @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）同样归为执行结果未知")
     void dmDriverTimeoutIsUnknownOutcome() throws SQLException {
-      when(prepared.executeUpdate()).thenThrow(new SQLException("请求执行超时", "22000", -608));
+      when(prepared.executeUpdate()).thenThrow(DriverExceptions.dmDriverTimeout());
 
       ResultEditResponses response = executor.execute(source, Java8.list(delete(5)), running, 30);
 

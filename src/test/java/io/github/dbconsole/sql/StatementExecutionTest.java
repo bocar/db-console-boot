@@ -27,7 +27,6 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
-import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
@@ -40,6 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -178,43 +179,23 @@ class StatementExecutionTest {
         .contains("执行已被取消");
   }
 
-  @Test
-  @DisplayName("查询超时：明确抛出超时反馈")
-  void timeoutOnQueryThrowsQueryTimeout() throws Exception {
-    when(jdbcStatement.execute(anyString())).thenThrow(new SQLTimeoutException("timeout"));
+  @ParameterizedTest
+  @MethodSource("io.github.dbconsole.jdbc.DriverExceptions#timeouts")
+  @DisplayName("驱动报告的执行超时（SQLTimeoutException 或达梦形态）：明确抛出超时反馈")
+  void timeoutOnQueryThrowsQueryTimeout(SQLException timeout) throws Exception {
+    when(jdbcStatement.execute(anyString())).thenThrow(timeout);
 
     assertThatThrownBy(
             () -> execution.execute(request("SELECT id FROM t", new StatementExecution.PageRequest(1, 2), true)))
         .isInstanceOf(QueryTimeoutException.class);
   }
 
-  @Test
-  @DisplayName("写入超时：提交状态无法确认，终态为执行结果未知")
-  void timeoutOnWriteReturnsUnknownOutcome() throws Exception {
+  @ParameterizedTest
+  @MethodSource("io.github.dbconsole.jdbc.DriverExceptions#timeouts")
+  @DisplayName("驱动报告的执行超时（SQLTimeoutException 或达梦形态）：提交状态无法确认，终态为执行结果未知")
+  void timeoutOnWriteReturnsUnknownOutcome(SQLException timeout) throws Exception {
     String sql = "UPDATE dbconsole_test_t SET name = 'new' WHERE id = 1";
-    when(jdbcStatement.execute(sql)).thenThrow(new SQLTimeoutException("timeout"));
-
-    SqlResponses response = execution.execute(request(sql, null, true));
-
-    assertThat(response).isInstanceOf(SqlResponses.UnknownOutcome.class);
-  }
-
-  @Test
-  @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）：查询同样明确抛出超时反馈")
-  void dmDriverTimeoutOnQueryThrowsQueryTimeout() throws Exception {
-    when(jdbcStatement.execute(anyString()))
-        .thenThrow(new SQLException("请求执行超时", "22000", -608));
-
-    assertThatThrownBy(
-            () -> execution.execute(request("SELECT id FROM t", new StatementExecution.PageRequest(1, 2), true)))
-        .isInstanceOf(QueryTimeoutException.class);
-  }
-
-  @Test
-  @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）：写入同样终态为执行结果未知")
-  void dmDriverTimeoutOnWriteReturnsUnknownOutcome() throws Exception {
-    String sql = "UPDATE dbconsole_test_t SET name = 'new' WHERE id = 1";
-    when(jdbcStatement.execute(sql)).thenThrow(new SQLException("请求执行超时", "22000", -608));
+    when(jdbcStatement.execute(sql)).thenThrow(timeout);
 
     SqlResponses response = execution.execute(request(sql, null, true));
 

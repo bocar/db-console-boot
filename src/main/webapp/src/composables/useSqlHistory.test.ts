@@ -5,6 +5,7 @@ import { API_CLIENT_KEY, type ApiClient } from '../api/client'
 import { fakeApiClient } from '../api/test-support'
 import type { HistoryEntry } from '../types'
 import { useSqlHistory } from './useSqlHistory'
+import { useToast } from './useToast'
 
 const entry = (id: number, sourceId: string): HistoryEntry => ({
   id,
@@ -25,6 +26,7 @@ function clientWith(clear: ApiClient['history']['clear']): ApiClient {
 
 /** composable 为模块级单例，且只能在 setup 内取得：每个用例都从空状态开始，并注入本用例的客户端。 */
 function mountHistory(clear: ApiClient['history']['clear'] = async () => undefined) {
+  useToast().reset()
   let handle: ReturnType<typeof useSqlHistory> | undefined
   const host = defineComponent({
     setup() {
@@ -51,19 +53,20 @@ describe('useSqlHistory', () => {
     expect(history.loadError.value).toBe('')
   })
 
-  it('清空成功：移除该数据源的条目并报告成功', async () => {
+  it('清空成功：移除该数据源的条目并提示已清空', async () => {
     const clear = vi.fn(async () => undefined)
     const history = mountHistory(clear)
     await history.load('source-a')
     await flushPromises()
 
-    await expect(history.clear('source-a')).resolves.toBe(true)
+    await history.clear('source-a')
 
     expect(clear).toHaveBeenCalledWith('source-a')
     expect(history.entries.value.map((item) => item.sourceId)).toEqual(['source-b'])
+    expect(useToast().message.value).toBe('当前数据源的会话历史已清空。')
   })
 
-  it('清空失败：保留现有条目并报告失败', async () => {
+  it('清空失败：保留现有条目并提示原因', async () => {
     const clear = vi.fn(async () => {
       throw new Error('网络请求失败')
     })
@@ -71,8 +74,9 @@ describe('useSqlHistory', () => {
     await history.load('source-a')
     await flushPromises()
 
-    await expect(history.clear('source-a')).resolves.toBe(false)
+    await history.clear('source-a')
 
     expect(history.entries.value).toHaveLength(ENTRIES.length)
+    expect(useToast().message.value).toBe('网络请求失败')
   })
 })

@@ -56,6 +56,27 @@ function mountExecution(client: ApiClient, extra: Partial<ExecutionDeps> = {}) {
 
 let mountedResults: ReturnType<typeof useResults> | undefined
 
+beforeEach(() => {
+  // composable 单例状态跨用例共享：先清空结果与提示，保证断言只看本用例
+  mountedResults?.reset()
+  useToast().reset()
+})
+
+const QUERY: ExecutionOutcome = {
+  kind: 'QUERY',
+  columns: [{ name: 'id', type: 'INT' }],
+  rows: [[1]],
+  elapsedMs: 3,
+  truncated: false,
+}
+
+const CONFIRMATION: ConfirmationRequired = {
+  kind: 'CONFIRMATION_REQUIRED',
+  reason: 'MISSING_WHERE',
+  implicitCommitDdl: false,
+  confirmationToken: 'token-1',
+}
+
 async function mountExecutionReady(client: ApiClient, extra: Partial<ExecutionDeps> = {}) {
   const handle = mountExecution(client, extra)
   await flushPromises()
@@ -64,13 +85,7 @@ async function mountExecutionReady(client: ApiClient, extra: Partial<ExecutionDe
 
 describe('useExecution 确认流', () => {
   it('收到确认要求时挂起待确认语句，不进入执行完成态', async () => {
-    const confirmation: ConfirmationRequired = {
-      kind: 'CONFIRMATION_REQUIRED',
-      reason: 'MISSING_WHERE',
-      implicitCommitDdl: false,
-      confirmationToken: 'token-1',
-    }
-    const handle = await mountExecutionReady(fakeClient(async () => confirmation))
+    const handle = await mountExecutionReady(fakeClient(async () => CONFIRMATION))
 
     await handle.execute('UPDATE t SET x = 1')
     await flushPromises()
@@ -120,12 +135,6 @@ describe('useExecution 确认流', () => {
 })
 
 describe('useExecution 查询取消', () => {
-  beforeEach(() => {
-    // composable 单例状态跨用例共享：先清空结果与提示，保证断言只看本用例
-    mountedResults?.reset()
-    useToast().reset()
-  })
-
   function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
     let resolve!: (value: T) => void
     const promise = new Promise<T>((r) => {
@@ -172,13 +181,7 @@ describe('useExecution 查询取消', () => {
     expect(handle.canceling.value).toBe(false)
     expect(useToast().message.value).toBe('查询已先完成，结果已保留。')
 
-    gate.resolve({
-      kind: 'QUERY',
-      columns: [{ name: 'id', type: 'INT' }],
-      rows: [[1]],
-      elapsedMs: 3,
-      truncated: false,
-    })
+    gate.resolve(QUERY)
     await running
     await flushPromises()
 
@@ -212,22 +215,8 @@ describe('useExecution 查询取消', () => {
 })
 
 describe('useExecution 历史刷新', () => {
-  beforeEach(() => {
-    // composable 单例状态跨用例共享：先清空结果与提示，保证断言只看本用例
-    mountedResults?.reset()
-    useToast().reset()
-  })
-
-  const query: ExecutionOutcome = {
-    kind: 'QUERY',
-    columns: [{ name: 'id', type: 'INT' }],
-    rows: [[1]],
-    elapsedMs: 3,
-    truncated: false,
-  }
-
   /** 以给定结果执行一条语句，返回历史刷新通知的调用记录。 */
-  async function runWith(outcome: ExecuteResult | Error, sql = 'SELECT id FROM t') {
+  async function runWith(outcome: ExecuteResult | Error) {
     const onHistoryChanged = vi.fn()
     const handle = await mountExecutionReady(
       fakeClient(async () => {
@@ -237,45 +226,44 @@ describe('useExecution 历史刷新', () => {
       { onHistoryChanged },
     )
 
-    await handle.execute(sql)
+    await handle.execute('SELECT id FROM t')
     await flushPromises()
 
     return onHistoryChanged
   }
 
   it('查询成功后通知刷新会话历史', async () => {
-    expect(await runWith(query)).toHaveBeenCalledTimes(1)
+    expect(await runWith(QUERY)).toHaveBeenCalledTimes(1)
   })
 
   it('写入成功后通知刷新会话历史', async () => {
-    const committed = await runWith(
-      { kind: 'UPDATE', affectedRows: 1, elapsedMs: 3, uncommitted: false, implicitCommitDdl: false },
-      'UPDATE t SET a = 1 WHERE id = 1',
-    )
-    const uncommitted = await runWith(
-      { kind: 'UPDATE', affectedRows: 1, elapsedMs: 3, uncommitted: true, implicitCommitDdl: false },
-      'UPDATE t SET a = 2 WHERE id = 1',
-    )
+    const committed = await runWith({
+      kind: 'UPDATE',
+      affectedRows: 1,
+      elapsedMs: 3,
+      uncommitted: false,
+      implicitCommitDdl: false,
+    })
+    const uncommitted = await runWith({
+      kind: 'UPDATE',
+      affectedRows: 1,
+      elapsedMs: 3,
+      uncommitted: true,
+      implicitCommitDdl: false,
+    })
 
     expect(committed).toHaveBeenCalledTimes(1)
     expect(uncommitted).toHaveBeenCalledTimes(1)
   })
 
   it('语句尚未真正执行（等待确认）时不刷新历史', async () => {
-    const confirmation: ConfirmationRequired = {
-      kind: 'CONFIRMATION_REQUIRED',
-      reason: 'MISSING_WHERE',
-      implicitCommitDdl: false,
-      confirmationToken: 'token-1',
-    }
-
-    expect(await runWith(confirmation, 'UPDATE t SET a = 1')).not.toHaveBeenCalled()
+    expect(await runWith(CONFIRMATION)).not.toHaveBeenCalled()
   })
 
   it('执行结果未知、已取消或执行失败时不刷新历史', async () => {
     const unknown: UnknownOutcome = { kind: 'UNKNOWN_OUTCOME', message: '结果未知' }
 
-    expect(await runWith(unknown, 'UPDATE t SET a = 1 WHERE id = 1')).not.toHaveBeenCalled()
+    expect(await runWith(unknown)).not.toHaveBeenCalled()
     expect(await runWith({ kind: 'CANCELLED', elapsedMs: 3 })).not.toHaveBeenCalled()
     expect(await runWith(new Error('网络请求失败'))).not.toHaveBeenCalled()
   })

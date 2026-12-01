@@ -3,6 +3,8 @@
 # Java 代码必须兼容 JDK 8 及以上，所以在每个 LTS 版本上各跑一遍：
 #   JDK 8   —— 下限。只有它能真正证明字节码与依赖在 Java 8 上可加载、测试栈可在 Java 8 上运行。
 #   JDK 11+ —— 同一份代码在高版本 JDK 上的回归（release 8 编译、依赖的运行时行为）。
+# 前端（Node 工具链、Vite 构建、Vitest）与 JDK 版本无关，只在 JDK 8 这一档运行；
+# 其余各档跳过前端，依赖前端产物的两个静态资源用例随之跳过。
 # 只对影响测试结果的路径触发；文档变更不占用 CI 资源。
 name: backend-tests
 
@@ -31,7 +33,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        java: ['8', '11', '17', '21', '25']
+        include:
+          - java: '8'
+            frontend-args: ''
+          - java: '11'
+            frontend-args: '-Dskip.installnodepnpm -Dskip.pnpm'
+          - java: '17'
+            frontend-args: '-Dskip.installnodepnpm -Dskip.pnpm'
+          - java: '21'
+            frontend-args: '-Dskip.installnodepnpm -Dskip.pnpm'
+          - java: '25'
+            frontend-args: '-Dskip.installnodepnpm -Dskip.pnpm'
     steps:
       - uses: actions/checkout@v4
 
@@ -42,12 +54,12 @@ jobs:
           cache: maven
 
       # frontend-maven-plugin 锁定版本的 Node 安装目录：锁文件未变时复用
-      # （键里带上 JDK 版本，避免各矩阵任务同时写同一个缓存键）
       - name: Cache frontend toolchain
+        if: matrix.frontend-args == ''
         uses: actions/cache@v4
         with:
           path: src/main/webapp/node
-          key: frontend-node-java${{ matrix.java }}-${{ hashFiles('src/main/webapp/pnpm-lock.yaml') }}
+          key: frontend-node-${{ hashFiles('src/main/webapp/pnpm-lock.yaml') }}
 
       - name: Run test suite
-        run: mvn -B -ntp test
+        run: mvn -B -ntp test ${{ matrix.frontend-args }}

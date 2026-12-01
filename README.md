@@ -98,10 +98,10 @@ java -jar target/db-console-boot-exec.jar
 
 ## 构建与测试
 
-**Java 代码必须兼容 JDK 8 及以上。** 构件以 Java 8 字节码交付，CI 在 JDK 8、11、17、21、25 上各跑一遍完整测试。两处机制让问题不必等到 JDK 8 的宿主上才暴露：
+**Java 代码必须兼容 JDK 8 及以上。** 构件以 Java 8 字节码交付，CI 在 JDK 8、11、17、21、25 上各跑一遍测试（前端只在 JDK 8 一档运行）。两处机制让问题不必等到 JDK 8 的宿主上才暴露：
 
 - 用 JDK 9 及以上构建时，编译器按 Java 8 的 API 签名编译，误用新 API 在编译期即失败。
-- `RuntimeClasspathJava8CompatibilityTest` 检查全部运行时依赖的字节码不高于 Java 8。
+- 构建一开始就由 Enforcer 检查全部依赖的字节码不高于 Java 8，引入用更高版本 Java 编译的依赖即构建失败；跳过测试的构建同样受检。
 
 使用 Maven 3.6.3 及以上版本；构建与测试在上述五个 JDK 上均可进行。
 

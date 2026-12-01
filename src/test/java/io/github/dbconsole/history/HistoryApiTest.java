@@ -15,12 +15,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 /** SQL 历史接口（F-12）：会话内按数据源查看与清空。 */
 @SpringBootTest
 @AutoConfigureMockMvc
 class HistoryApiTest {
 
+  private static final String HISTORY_PATH = "/dbconsole/api/history/";
   private static final String SOURCE_ID = "history-source";
   private static final String OTHER_SOURCE_ID = "other-source";
 
@@ -40,14 +42,11 @@ class HistoryApiTest {
   void clearRespondsNoContentAndEmptiesTheList() throws Exception {
     record(SOURCE_ID, "SELECT 1");
     record(SOURCE_ID, "SELECT 2");
-
-    mockMvc
-        .perform(get("/dbconsole/api/history/" + SOURCE_ID).cookie(session))
+    list(session, SOURCE_ID)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(2));
 
-    mockMvc
-        .perform(delete("/dbconsole/api/history/" + SOURCE_ID).cookie(session))
+    clear(session, SOURCE_ID)
         .andExpect(status().isNoContent())
         .andExpect(
             result ->
@@ -55,8 +54,7 @@ class HistoryApiTest {
                     .as("204 不携带响应体")
                     .isEmpty());
 
-    mockMvc
-        .perform(get("/dbconsole/api/history/" + SOURCE_ID).cookie(session))
+    list(session, SOURCE_ID)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(0));
   }
@@ -67,12 +65,9 @@ class HistoryApiTest {
     record(SOURCE_ID, "SELECT 1");
     record(OTHER_SOURCE_ID, "SELECT 2");
 
-    mockMvc
-        .perform(delete("/dbconsole/api/history/" + SOURCE_ID).cookie(session))
-        .andExpect(status().isNoContent());
+    clear(session, SOURCE_ID).andExpect(status().isNoContent());
 
-    mockMvc
-        .perform(get("/dbconsole/api/history/" + OTHER_SOURCE_ID).cookie(session))
+    list(session, OTHER_SOURCE_ID)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].sql").value("SELECT 2"));
@@ -84,16 +79,12 @@ class HistoryApiTest {
     record(SOURCE_ID, "SELECT 1");
     Cookie stranger = AuthTestSupport.loginSession(mockMvc);
 
-    mockMvc
-        .perform(delete("/dbconsole/api/history/" + SOURCE_ID).cookie(stranger))
-        .andExpect(status().isNoContent());
-    mockMvc
-        .perform(get("/dbconsole/api/history/" + SOURCE_ID).cookie(stranger))
+    clear(stranger, SOURCE_ID).andExpect(status().isNoContent());
+    list(stranger, SOURCE_ID)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(0));
 
-    mockMvc
-        .perform(get("/dbconsole/api/history/" + SOURCE_ID).cookie(session))
+    list(session, SOURCE_ID)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1));
   }
@@ -102,11 +93,19 @@ class HistoryApiTest {
   @DisplayName("未登录不能查看或清空历史")
   void historyRequiresLogin() throws Exception {
     mockMvc
-        .perform(get("/dbconsole/api/history/" + SOURCE_ID))
+        .perform(get(HISTORY_PATH + SOURCE_ID))
         .andExpect(status().isUnauthorized());
     mockMvc
-        .perform(delete("/dbconsole/api/history/" + SOURCE_ID))
+        .perform(delete(HISTORY_PATH + SOURCE_ID))
         .andExpect(status().isUnauthorized());
+  }
+
+  private ResultActions list(Cookie who, String sourceId) throws Exception {
+    return mockMvc.perform(get(HISTORY_PATH + sourceId).cookie(who));
+  }
+
+  private ResultActions clear(Cookie who, String sourceId) throws Exception {
+    return mockMvc.perform(delete(HISTORY_PATH + sourceId).cookie(who));
   }
 
   /** 会话 Cookie 的值即会话令牌：直接经服务记入一条历史，免去为历史接口准备可用的数据源。 */

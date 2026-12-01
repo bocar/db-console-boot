@@ -27,8 +27,6 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
-import java.sql.SQLException;
-import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -41,6 +39,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -304,10 +304,11 @@ class SqlCancelApiTest {
     releaseQuery.countDown();
   }
 
-  @Test
-  @DisplayName("查询执行超时返回 408 QUERY_TIMEOUT（F-10）")
-  void queryTimeoutReturnsExplicitCode() throws Exception {
-    when(statement.execute(anyString())).thenThrow(new SQLTimeoutException("statement timed out"));
+  @ParameterizedTest
+  @MethodSource("io.github.dbconsole.jdbc.DriverExceptions#timeouts")
+  @DisplayName("驱动报告的执行超时返回 408 QUERY_TIMEOUT（F-10）")
+  void queryTimeoutReturnsExplicitCode(SQLException timeout) throws Exception {
+    when(statement.execute(anyString())).thenThrow(timeout);
 
     mockMvc
         .perform(
@@ -319,27 +320,11 @@ class SqlCancelApiTest {
         .andExpect(jsonPath("$.code").value("QUERY_TIMEOUT"));
   }
 
-  @Test
-  @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）：查询同样返回 408 QUERY_TIMEOUT（F-10）")
-  void dmDriverQueryTimeoutReturnsExplicitCode() throws Exception {
-    when(statement.execute(anyString()))
-        .thenThrow(new SQLException("请求执行超时", "22000", -608));
-
-    mockMvc
-        .perform(
-            post("/dbconsole/api/sql/execute")
-                .cookie(session)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"sourceId\":\"mysql-work-note\",\"sql\":\"SELECT 1 FROM t a, t b\"}"))
-        .andExpect(status().isRequestTimeout())
-        .andExpect(jsonPath("$.code").value("QUERY_TIMEOUT"));
-  }
-
-  @Test
-  @DisplayName("达梦驱动的执行超时（非 SQLTimeoutException）：写入同样返回执行结果未知（F-10）")
-  void dmDriverWriteTimeoutReturnsUnknownOutcome() throws Exception {
-    when(statement.execute(anyString()))
-        .thenThrow(new SQLException("请求执行超时", "22000", -608));
+  @ParameterizedTest
+  @MethodSource("io.github.dbconsole.jdbc.DriverExceptions#timeouts")
+  @DisplayName("驱动报告的执行超时：写入返回执行结果未知（F-10）")
+  void writeTimeoutReturnsUnknownOutcome(SQLException timeout) throws Exception {
+    when(statement.execute(anyString())).thenThrow(timeout);
 
     mockMvc
         .perform(
